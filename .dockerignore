@@ -4,9 +4,15 @@ node_modules
 vendor
 tests
 storage/*.key
+storage/logs/*.log
+*.log
 .phpunit.cache
 .env
-.env.backup
-.env.production
+.env.*
+runtime.env
+!runtime.env.example
+render.yaml
+vercel.json
+.vercelignore
 Thumbs.db
 .DS_Store

@@ -1,16 +1,20 @@
 #!/bin/sh
 set -e
 
-PORT="${PORT:-10000}"
+PORT="${PORT:-80}"
 
 echo "Configuring Nginx to listen on port ${PORT}..."
 sed -i "s/PORT_PLACEHOLDER/${PORT}/g" /etc/nginx/http.d/default.conf
 
-# Check and generate APP_KEY if empty
+# Generate temporary APP_KEY in memory if not provided via runtime env
 if [ -z "$APP_KEY" ]; then
     echo "Warning: APP_KEY is empty. Generating temporary application key..."
-    php artisan key:generate --force
+    export APP_KEY=$(php artisan key:generate --show)
 fi
+
+# Ensure storage permissions remain valid when Docker volumes are mounted
+chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Ensure storage symbolic link exists
 php artisan storage:link --force || true
@@ -26,12 +30,18 @@ if [ "$DB_CONN" = "sqlite" ]; then
     chmod -R 775 /var/www/html/database
 fi
 
-# Run database migrations and seeders automatically
-echo "Running database migrations and seeders..."
-php artisan migrate --force --seed
+# Run database migrations automatically
+echo "Running database migrations..."
+php artisan migrate --force
 
-# Optimize Laravel cache for production
-echo "Caching configuration and routes..."
+# Run seeders safely (won't crash on container recreate if data already exists)
+if [ "${AUTO_SEED:-true}" = "true" ]; then
+    echo "Running database seeders..."
+    php artisan db:seed --force || true
+fi
+
+# Optimize Laravel cache
+echo "Caching configuration, routes, and views..."
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache

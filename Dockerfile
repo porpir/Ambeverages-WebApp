@@ -49,12 +49,15 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-# Install Composer dependencies
+# Install Composer dependencies (build time)
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts
 
 # Copy application source code
 COPY . .
+
+# Run Laravel package discovery after source code is copied
+RUN php artisan package:discover --ansi
 
 # Copy compiled Vite assets from Stage 1
 COPY --from=frontend-builder /app/public/build ./public/build
@@ -62,13 +65,19 @@ COPY --from=frontend-builder /app/public/build ./public/build
 # Copy Nginx server configuration and startup entrypoint
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# Normalize line endings (Windows CRLF -> LF) & set executable permission
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
+    && chmod +x /usr/local/bin/entrypoint.sh
 
 # Configure file ownership and permissions for Laravel
 RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache \
     && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
-# Default Render web service port
-EXPOSE 10000
+# Default non-secret runtime environment
+ENV PORT=80
+
+# Document container HTTP port
+EXPOSE 80
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
